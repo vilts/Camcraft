@@ -15,6 +15,9 @@ use camcraft_app::commands::{AddTool, History};
 use camcraft_app::operation::{tool_gate, tool_law, KindInfo, OpType, Section};
 use camcraft_app::tools::{catalog, TaperTip, Tool, ToolKind};
 
+#[path = "tool_law/tip_comp.rs"]
+mod tip_comp; // #3372: control compensation with a tip-formed tool
+
 /// Every `ToolKind`, kept honest by the exhaustive match below: a new
 /// variant fails to compile here until it joins the list (and so the
 /// orphan law).
@@ -43,6 +46,9 @@ fn every_tool_kind() -> Vec<ToolKind> {
         ToolKind::Dovetail,
         ToolKind::Lollipop,
         ToolKind::FormMill,
+        ToolKind::Laser,
+        ToolKind::Reamer,
+        ToolKind::Counterbore,
     ];
     for k in &all {
         match k {
@@ -68,7 +74,10 @@ fn every_tool_kind() -> Vec<ToolKind> {
             | ToolKind::Keyseat
             | ToolKind::Dovetail
             | ToolKind::Lollipop
-            | ToolKind::FormMill => {}
+            | ToolKind::FormMill
+            | ToolKind::Laser
+            | ToolKind::Reamer
+            | ToolKind::Counterbore => {}
         }
     }
     all
@@ -101,6 +110,19 @@ fn no_orphan_tool_kinds() {
                     row.accepts(k),
                     row.ty == OpType::WaterjetProfile,
                     "{:?}: only the Waterjet Profile machines with a waterjet nozzle",
+                    row.ty
+                );
+            }
+            continue;
+        }
+        if k == ToolKind::Laser {
+            // #4081: the Laser Profile is the one operation that cuts
+            // with a laser head; every other family refuses it.
+            for row in KindInfo::ALL {
+                assert_eq!(
+                    row.accepts(k),
+                    row.ty == OpType::LaserProfile,
+                    "{:?}: only the Laser Profile cuts with a laser head",
                     row.ty
                 );
             }
@@ -153,7 +175,8 @@ fn family_edges_spot_checks() {
     assert!(!OpType::Pocket.info().accepts(ToolKind::Drill));
     // The generators' shape doors, restated as family: ball finishing,
     // cone chamfering, the tap-form thread mill.
-    assert_eq!(OpType::Finish3D.info().tool_kinds, tool_law::BALL);
+    // #1531: 3D Finish takes a flat end mill or bull-nose in Waterline.
+    assert_eq!(OpType::Finish3D.info().tool_kinds, tool_law::FINISH_3D);
     assert_eq!(OpType::Chamfer2D.info().tool_kinds, tool_law::CONE);
     assert_eq!(OpType::Deburr.info().tool_kinds, tool_law::CONE);
     assert_eq!(OpType::Thread.info().tool_kinds, tool_law::THREAD_MILL);
@@ -196,9 +219,9 @@ fn every_operation_refuses_a_non_sharp_taper_by_name() {
     let rows: Vec<&KindInfo> = KindInfo::ALL.iter().filter(|r| r.accepts(ToolKind::Taper)).collect();
     assert!(rows.len() >= 4, "the chamfer mill's operations: {:?}", rows.iter().map(|r| r.ty).collect::<Vec<_>>());
     for row in rows {
-        assert_eq!(tool_gate::tool_refusal(&world, row, "SHARP"), None, "{:?} takes a sharp tip", row.ty);
+        assert_eq!(tool_gate::tool_refusal(&world, row, "SHARP", false), None, "{:?} takes a sharp tip", row.ty);
         for (name, form) in [("FLAT", "flat"), ("BALL", "ball")] {
-            let why = tool_gate::tool_refusal(&world, row, name).unwrap_or_else(|| panic!("{:?} took {name}", row.ty));
+            let why = tool_gate::tool_refusal(&world, row, name, false).unwrap_or_else(|| panic!("{:?} took {name}", row.ty));
             assert!(why.contains(&format!("'{name}' has a {form} tip")), "{:?}: {why}", row.ty);
             assert!(why.contains(row.label), "{:?} names itself: {why}", row.ty);
         }
@@ -227,11 +250,11 @@ fn form_mill_is_refused_by_every_door() {
     let rows: Vec<&KindInfo> = KindInfo::ALL.iter().filter(|r| r.accepts(ToolKind::FormMill)).collect();
     assert!(rows.iter().any(|r| r.ty == OpType::Chamfer2D), "the form mill is in the 2D Chamfer family");
     for row in KindInfo::ALL {
-        assert!(tool_gate::tool_refusal(&world, row, "FM-RO-R6").is_some(), "{:?} took a form mill", row.ty);
+        assert!(tool_gate::tool_refusal(&world, row, "FM-RO-R6", false).is_some(), "{:?} took a form mill", row.ty);
         assert!(!tool_gate::fitting_tools(&world, row).iter().any(|n| n == "FM-RO-R6"), "{:?} offers a form mill", row.ty);
     }
     for row in rows {
-        let why = tool_gate::tool_refusal(&world, row, "FM-RO-R6").unwrap_or_default();
+        let why = tool_gate::tool_refusal(&world, row, "FM-RO-R6", false).unwrap_or_default();
         assert!(why.contains("'FM-RO-R6' is a form mill"), "{:?}: {why}", row.ty);
         assert!(why.contains(row.label), "{:?} names itself: {why}", row.ty);
         assert_eq!(why.contains("edge form work (#896)"), row.ty == OpType::Chamfer2D, "{:?}: {why}", row.ty);
