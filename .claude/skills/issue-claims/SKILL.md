@@ -5,6 +5,8 @@ description: Decide if a claim on a NeoTech/Camcraft issue is live, stale, withd
 
 # issue-claims - who holds an issue, and when it is free again
 
+Read first: `docs/process/issues.md` (AGENTS.md **Process layers**).
+
 The rules are in AGENTS.md: "Claim before any code", "A claim comment is a
 claim", "A claim must be live", "`needs-research` is research, not code".
 This skill has the steps and the fixed texts. If the two disagree, AGENTS.md

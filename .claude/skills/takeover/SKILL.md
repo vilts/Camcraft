@@ -1,9 +1,11 @@
 ---
 name: takeover
-description: Continue another author's stalled CamCraft PR only with recorded approval or a stale claim. Check claims, branch ownership, maintainer edits, refresh timing and exact heads; preserve commits and provide a patch if a push is refused.
+description: Continue another author's stalled CamCraft PR only with recorded approval, a stale claim, the 1-hour idle rule of AGENTS.md "Take over" or the maintainer's word. Check claims, branch ownership, maintainer edits, refresh timing and exact heads; preserve commits and provide a patch if a push is refused.
 ---
 
 # takeover - continue a PR without competing with its author
+
+Read first: `docs/process/merge.md`, `docs/process/pull-requests.md` (AGENTS.md **Process layers**).
 
 Use this skill for one named PR, not a sweep of old PRs. Read
 [AGENTS.md](../../../AGENTS.md), [gh-issues](../gh-issues/SKILL.md),
@@ -16,17 +18,31 @@ AGENTS.md takes precedence. This procedure grants no repository permissions.
 1. Read the complete issue and PR threads, reviews, labels and commits.
    Search for other PRs with the same head repository and branch.
    Record the issue, PR, head repository, branch, base and full exact SHAs.
-2. Stop during a release cut (an open `release/*` PR). Do not take a `P?`,
-   `blocked` or `needs-research` issue for implementation.
-3. Require the author's explicit approval in the thread, or evidence that
-   the claim is stale under **A claim must be live**. Link that evidence.
-   The age of the PR, silence on the PR, or a missing label is not enough.
+2. Do not take over a release PR (a head `release/v*`): cuts stay with the
+   maintainer (AGENTS.md **The release PR**). Do not take a `P?`, `blocked`
+   or `needs-research` issue for implementation.
+3. Require one of these, and link the evidence:
+   - the author's explicit approval in the thread;
+   - evidence that the claim is stale under **A claim must be live**;
+   - AGENTS.md **Take over**: the PR has `conflicts` or `needs-rework`, is
+     not a draft, and is idle for more than 1 hour (no commit on its
+     branch and no comment of its author in that time);
+   - the maintainer's word for that PR (a `Maintainer:` line from the
+     account `NeoTech`). A draft is taken over only on his word.
+
+   The claim rules and the ownership guard come first in each case: steps
+   4 to 6 apply. Tell the author in one PR comment before your first push
+   (AGENTS.md **Take over**). For a PR without `conflicts` or `needs-rework`, the age of
+   the PR, silence on the PR, or a missing label is not enough.
 4. A contributor's claim remains live if any of these is true:
    - The claimant has an open PR for the issue, even an old draft.
    - The claimant's branch has a commit in the last 48 hours.
    - The claimant commented on the issue in the last 48 hours.
    Only when all three are absent can it be stale. Owner-account agent
    claims use the separate 4-hour rule in `issue-claims`.
+   For **Take over** and for the maintainer's word (step 3, cases 3 and
+   4), the open PR is the object of the takeover: its claim does not stop
+   you. The writer and reviewer records of step 6 still do.
 5. Do not push while the author is active. Approval alone does not release
    an active writer or reviewer. Obtain an explicit handoff and release.
    A released writer record does not release a live issue claim. If the
@@ -42,7 +58,9 @@ AGENTS.md takes precedence. This procedure grants no repository permissions.
 1. Use `work-issue`'s existing-PR path. Keep the issue and its branch;
    do not create a competing fix or overwrite the author's history.
    Post or confirm one writer record on the upstream issue, and link it
-   from the PR. Include the approval or stale-claim evidence.
+   from the PR. Include the approval, stale-claim, 1-hour or
+   maintainer's-word evidence, and the line `Agent: <agent id> · <account>`
+   (AGENTS.md **Each record names its agent**).
 2. Read the record back by its comment URL. Re-read the complete threads
    and the exact remote head. Confirm the sole named writer before edits.
 3. Fetch the author's exact head into a worktree under `.claude/worktrees/`.
@@ -66,8 +84,9 @@ AGENTS.md takes precedence. This procedure grants no repository permissions.
   For a bug, load [repro-first](../repro-first/SKILL.md) before the fix.
 - A takeover is not permission to refresh a branch. **Refresh only at merge
   time** still applies: the author's agents handle **Own blocked PRs
-  first**, the PR is next in the merge batch, or the author chooses a
-  refresh while pushing a review fix. Otherwise leave the base alone.
+  first**, an agent that is not the PR's author agent fixes a `conflicts` PR under **Take over**,
+  the PR is next in the merge batch, or the author chooses a refresh while
+  pushing a review fix. Otherwise leave the base alone.
 - For an allowed refresh, use
   [resolve-conflicts](../resolve-conflicts/SKILL.md). Merge, never rebase.
   Stop if both sides change the same logic or a safety rule can be lost.
@@ -103,11 +122,14 @@ AGENTS.md takes precedence. This procedure grants no repository permissions.
 5. Release writer ownership with its record URL, final exact head and the
    published result or stopped reason. Read back the comment and patch.
    Keep the issue open until its fix merges. Hand off for independent
-   review; never count your own pre-check as a collaborator review.
+   review; never count your own pre-check as a collaborator review. The
+   agent that took over is not independent of the PR: a different agent id
+   gives the review. Never remove `needs-rework`: its reviewer does that.
 
 ## Completion check
 
-- Approval or all required stale-claim evidence is linked.
+- Approval, stale-claim, 1-hour or maintainer's-word evidence is linked,
+  and the record has the `Agent:` line.
 - The author is not writing; the old claim and owners have valid releases.
 - One writer, the exact remote head and refresh permission were checked.
 - Original commits remain; no force-push or competing branch was used.

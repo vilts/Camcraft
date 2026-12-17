@@ -5,6 +5,8 @@ description: Demonstrate a reported CamCraft bug through MCP or a pinning test o
 
 # repro-first - measure the bug before changing its cause
 
+Read first: `docs/process/testing.md` (AGENTS.md **Process layers**).
+
 Use this skill before a bug fix, including a takeover or review fix.
 Read [AGENTS.md](../../../AGENTS.md), [gh-issues](../gh-issues/SKILL.md),
 [work-issue](../work-issue/SKILL.md) and the

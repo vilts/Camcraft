@@ -120,12 +120,18 @@ mod tests {
     #[test]
     fn relative_cargo_home_is_resolved_for_each_command_directory() {
         let base = std::env::temp_dir().join(format!("xtask-relative-home-{}", std::process::id()));
-        for dir in [&base, &base.join("crates/ui")] {
-            fs::create_dir_all(dir.join("home")).unwrap();
-            fs::write(dir.join("home/config.toml"), "build.target = 'wasm32-unknown-unknown'\n").unwrap();
+        let ui = base.join("crates").join("ui");
+        let dirs = [base.clone(), ui.clone()];
+        let paths: Vec<_> = dirs.iter().map(|dir| dir.join("home").join("config.toml")).collect();
+        for path in &paths {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "build.target = 'wasm32-unknown-unknown'\n").unwrap();
         }
-        let notes = notes(&[base.clone(), base.join("crates/ui")], Some(Path::new("home")));
-        assert_eq!(notes.iter().filter(|s| s.contains("home/config.toml")).count(), 2);
+        let notes = notes(&dirs, Some(Path::new("home")));
+        for path in paths {
+            let path = path.display().to_string();
+            assert_eq!(notes.iter().filter(|s| s.contains(&path)).count(), 1);
+        }
         assert!(notes.iter().all(|s| !s.contains("wasm32-unknown-unknown")));
         let _ = fs::remove_dir_all(base);
     }
@@ -133,11 +139,12 @@ mod tests {
     #[test]
     fn unrelated_config_keys_do_not_claim_hash_keys() {
         let base = std::env::temp_dir().join(format!("xtask-config-unrelated-{}", std::process::id()));
-        fs::create_dir_all(base.join(".cargo")).unwrap();
-        fs::write(base.join(".cargo/config.toml"), "# rustflags = []\n[alias]\nprofile = 'test'\nrustflags = 'check'\n[build]\njobs = 3\n").unwrap();
+        let config = base.join(".cargo").join("config.toml");
+        fs::create_dir_all(config.parent().unwrap()).unwrap();
+        fs::write(&config, "# rustflags = []\n[alias]\nprofile = 'test'\nrustflags = 'check'\n[build]\njobs = 3\n").unwrap();
         let n = notes(std::slice::from_ref(&base), None);
-        let path = base.join(".cargo/config.toml").display().to_string();
-        let text = n.iter().find(|line| line.contains(&path)).expect("fixture config warning");
+        let config = config.display().to_string();
+        let text = n.iter().find(|line| line.contains(&config)).expect("fixture config warning");
         assert!(!text.contains("key hints:"), "{text}");
         assert!(text.contains("config.toml"), "all files are flagged even without recognized syntax");
         let _ = fs::remove_dir_all(base);

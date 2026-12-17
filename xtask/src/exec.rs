@@ -90,13 +90,9 @@ pub fn find_sccache() -> Option<String> {
         .map(|p| p.to_string_lossy().into_owned())
 }
 
+/// `cache_env` from the process environment, with the sccache answer check of #1690 (`cache_probe`).
 pub(crate) fn gate_cache_env() -> Vec<(&'static str, String)> {
-    cache_env(
-        find_sccache().as_deref(),
-        std::env::var_os("RUSTC_WRAPPER").is_some(),
-        std::env::var_os("CAMCRAFT_NO_SCCACHE").is_some_and(|v| v == "1"),
-        std::env::var_os("SCCACHE_CACHE_SIZE").is_some(),
-    )
+    crate::cache_probe::gate_env()
 }
 
 /// `git -C root <args>`, stdout as text; `Err` when git fails.
@@ -241,8 +237,9 @@ impl Run {
     /// Runs one step with its `-j` and `--test-threads` set to `jobs` (`budget::scale`). A debug suite
     /// step of a crate in `built` starts its test executable; each other step starts cargo (`direct`).
     pub(crate) fn execute(root: &Path, log_dir: &Path, dry: bool, n: usize, s: &Step, jobs: usize, built: &Built) -> Result<Done, String> {
-        if let Some(mode) = s.site { return crate::site_step::execute(root, log_dir, dry, n, s, mode); } // #4133: not cargo
-        let args = gpu_report::output_args(&crate::budget::scale(&s.args, jobs));
+        if let Some(done) = crate::boundary::not_cargo(root, log_dir, dry, n, s) { return done; } // #4133, #6886: not cargo
+        // #7004: a test file in a test root runs as its module of the root target.
+        let args = crate::roots::rewrite(root, &gpu_report::output_args(&crate::budget::scale(&s.args, jobs)))?;
         let log = log_dir.join(log_name(n, &s.name));
         let dir = if s.in_ui { root.join("crates").join("ui") } else { root.to_path_buf() };
         let leaf = |d: &Path| d.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
@@ -250,30 +247,35 @@ impl Run {
         println!("[{n:02}] {}", s.name);
         match &direct {
             Some(d) => println!("     (cwd {}) {}", leaf(&d.cwd), crate::direct::describe(d, root)),
-            None => println!("     (cwd {}) cargo {}", leaf(&dir), args.join(" ")),
+            None => println!("     (cwd {}) cargo {}", leaf(&dir), crate::shard::shown(&args)),
         }
         if dry {
             return Ok(Done { name: s.name.clone(), ok: true, stall: false, secs: 0, note: "dry run".into(), built: None });
         }
         let cache = if direct.is_some() { Vec::new() } else { gate_cache_env() };
-        if !cache.is_empty() {
+        if cache.iter().any(|(k, v)| *k == "RUSTC_WRAPPER" && !v.is_empty()) {
             println!("     (compile cache: sccache on)");
             if std::env::var_os("CARGO_TARGET_DIR").is_some() {
                 println!("     note: CARGO_TARGET_DIR is set; sccache hashes it, so hits stop across worktrees - use the worktree's own target/ instead");
             }
         }
         let t0 = Instant::now();
-        let file = File::create(&log).map_err(|e| format!("create {}: {e}", log.display()))?;
         let records = crate::direct::records(s);
         let limit = crate::watchdog::limit_for(&args, crate::watchdog::from_env().0);
-        let (code, json, stalled) = match &direct {
+        let (code, json, stalled, text) = match &direct {
             Some(d) => {
+                let file = File::create(&log).map_err(|e| format!("create {}: {e}", log.display()))?;
                 let (code, stalled) = crate::direct::run(d, root, file, limit)?;
-                (code, None, stalled)
+                let text = std::fs::read_to_string(&log).unwrap_or_default();
+                (code, None, stalled, text)
             }
             None => {
                 let json = records.is_some().then(|| crate::direct::json_path(&log));
-                crate::direct::cargo(&cargo(), cache, &args, &dir, file, json.as_deref(), limit)?
+                let out = crate::cache_probe::run_gate_cargo(&s.name, crate::cache_probe::CargoCall {
+                    cargo_bin: &cargo(), env: cache, sccache_active: false, expect_fail: s.expect_fail.is_some(),
+                    args: &args, dir: &dir, log_path: &log, capture: json.as_deref(), limit,
+                })?;
+                (out.code, out.json, out.stalled, out.log)
             }
         };
         let mut recorded = None;
@@ -287,7 +289,6 @@ impl Run {
             }
         }
         let secs = t0.elapsed().as_secs();
-        let text = std::fs::read_to_string(&log).unwrap_or_default();
         let mut note = read_log(&text, code)?;
         let stall = stalled.then(|| crate::watchdog::report(&s.name, &text));
         let ok = match &s.expect_fail {

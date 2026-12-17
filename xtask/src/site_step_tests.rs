@@ -19,7 +19,7 @@ fn site_steps(steps: &[Step]) -> Vec<&Step> {
 }
 
 /// Every repository path that a site test names: the string literals, and the `NAME + "rest"` joins of
-/// a constant `NAME = "dir/"` of the same file (`UI + "panes/cmd.rs"`).
+/// a constant `NAME = "dir/"` of the same file (`UI + "panes/table.rs"`).
 fn named_paths(text: &str) -> BTreeSet<String> {
     let mut out: BTreeSet<String> = site_step::literal_paths(text).expect("regex").into_iter().collect();
     let def = crate::scan::re(r#"(?m)^([A-Z_]+) = "([^"]+/)"$"#).expect("regex");
@@ -44,7 +44,7 @@ fn each_path_that_a_site_test_names_is_an_input() {
     for known in [
         "assets/ui",
         "crates/ui/src/egui_app/icons.rs",
-        "crates/ui/src/egui_app/panes/cmd.rs",
+        "crates/ui/src/egui_app/panes/table.rs",
         "crates/app/src/operation/types/sel.rs",
         "assets/posts/AGENTS.md",
         "examples/first-4axis-part.camproj",
@@ -60,7 +60,7 @@ fn each_path_that_a_site_test_names_is_an_input() {
 fn input_rule_takes_directories_by_prefix_and_files_exactly() {
     assert!(site_step::is_input("site/static/icons/op-rotary-flow.png"));
     assert!(site_step::is_input("assets/ui/tool-form-mill.png"));
-    assert!(site_step::is_input("crates/ui/src/egui_app/panes/cmd.rs"));
+    assert!(site_step::is_input("crates/ui/src/egui_app/panes/table.rs"));
     assert!(site_step::is_input("crates\\app\\src\\operation\\types\\sel.rs"));
     assert!(!site_step::is_input("crates/app/src/operation/types/sel.rs.bak"));
     assert!(!site_step::is_input("crates/motion/src/finish3d.rs"));
